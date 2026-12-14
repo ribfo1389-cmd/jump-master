@@ -1,0 +1,444 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JUMP MASTER</title>
+
+<style>
+*{box-sizing:border-box}
+
+body{
+ margin:0;
+ background:#10152b;
+ color:white;
+ font-family:Arial,sans-serif;
+ text-align:center;
+ overflow:hidden;
+}
+
+h1{
+ color:#ffce1b;
+ margin:14px 0 8px;
+ letter-spacing:2px;
+}
+
+.info{
+ display:flex;
+ justify-content:center;
+ gap:28px;
+ margin:10px;
+ font-size:17px;
+}
+
+#game{
+ display:block;
+ width:min(94vw,420px);
+ height:auto;
+ aspect-ratio:360/560;
+ margin:8px auto;
+ background:#8bdcff;
+ border:4px solid #ffce1b;
+ border-radius:16px;
+ touch-action:none;
+}
+
+.controls{
+ display:flex;
+ justify-content:center;
+ align-items:center;
+ gap:15px;
+}
+
+button{
+ background:#ffce1b;
+ border:0;
+ border-radius:13px;
+ padding:13px 25px;
+ font-size:19px;
+ font-weight:bold;
+ margin:7px;
+ touch-action:none;
+}
+
+button:active{
+ transform:scale(.94);
+}
+</style>
+</head>
+
+<body>
+
+<h1>JUMP MASTER</h1>
+
+<div class="info">
+ <span>⭐ Score: <b id="score">0</b></span>
+ <span>🏆 Best: <b id="best">0</b></span>
+</div>
+
+<canvas id="game" width="360" height="560"></canvas>
+
+<div class="controls">
+ <button id="left">⬅️</button>
+ <button id="right">➡️</button>
+</div>
+
+<button id="start">START</button>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+const scoreText=document.getElementById("score");
+const bestText=document.getElementById("best");
+
+let best=Number(localStorage.getItem("jumpBest")||0);
+bestText.textContent=best;
+
+let player;
+let platforms;
+let score;
+let camera;
+let running=false;
+let gameOver=false;
+
+let keys={
+ left:false,
+ right:false
+};
+
+const GRAVITY=0.38;
+const JUMP_POWER=-10.5;
+
+function makePlatform(x,y){
+ return {
+  x:x,
+  y:y,
+  w:75,
+  h:12
+ };
+}
+
+function reset(){
+
+ player={
+  x:170,
+  y:450,
+  vx:0,
+  vy:0
+ };
+
+ platforms=[
+  makePlatform(130,490)
+ ];
+
+ // Initial reachable platforms
+ let lastX=130;
+ let lastY=490;
+
+ for(let i=0;i<9;i++){
+
+  lastX+=Math.random()*110-55;
+  lastX=Math.max(5,Math.min(280,lastX));
+
+  lastY-=55+Math.random()*12;
+
+  platforms.push(
+   makePlatform(lastX,lastY)
+  );
+ }
+
+ score=0;
+ camera=0;
+
+ scoreText.textContent=0;
+
+ running=true;
+ gameOver=false;
+}
+
+function drawPlayer(){
+
+ ctx.fillStyle="#ffce1b";
+
+ ctx.beginPath();
+ ctx.arc(
+  player.x+12,
+  player.y+12,
+  12,
+  0,
+  Math.PI*2
+ );
+ ctx.fill();
+
+ ctx.fillStyle="#202040";
+
+ ctx.fillRect(player.x+5,player.y+7,4,4);
+ ctx.fillRect(player.x+15,player.y+7,4,4);
+
+ // Smile
+ ctx.strokeStyle="#202040";
+ ctx.lineWidth=2;
+ ctx.beginPath();
+ ctx.arc(player.x+12,player.y+12,6,0.2,2.8);
+ ctx.stroke();
+}
+
+function draw(){
+
+ ctx.clearRect(0,0,360,560);
+
+ let sky=ctx.createLinearGradient(0,0,0,560);
+
+ sky.addColorStop(0,"#56c7ff");
+ sky.addColorStop(1,"#d4f7ff");
+
+ ctx.fillStyle=sky;
+ ctx.fillRect(0,0,360,560);
+
+ // Clouds
+ ctx.fillStyle="rgba(255,255,255,.8)";
+
+ for(let i=0;i<6;i++){
+
+  let x=(i*93+30)%360;
+  let y=(i*117+40+camera*.3)%560;
+
+  ctx.beginPath();
+  ctx.arc(x,y,18,0,Math.PI*2);
+  ctx.fill();
+ }
+
+ // Platforms
+ for(let p of platforms){
+
+  let y=p.y+camera;
+
+  if(y>-20&&y<580){
+
+   ctx.fillStyle="#159447";
+   ctx.fillRect(p.x,y,p.w,p.h);
+
+   ctx.fillStyle="#65e68b";
+   ctx.fillRect(p.x,y,p.w,4);
+  }
+ }
+
+ drawPlayer();
+
+ if(!running){
+
+  ctx.fillStyle="rgba(10,15,35,.75)";
+  ctx.fillRect(0,0,360,560);
+
+  ctx.fillStyle="white";
+  ctx.textAlign="center";
+
+  ctx.font="bold 32px Arial";
+
+  ctx.fillText(
+   gameOver?"GAME OVER":"JUMP MASTER",
+   180,250
+  );
+
+  ctx.font="18px Arial";
+
+  ctx.fillText(
+   gameOver?"Tap START to try again":"Tap START to play",
+   180,290
+  );
+ }
+}
+
+function generatePlatforms(){
+
+ while(platforms.length<12){
+
+  let highest=platforms.reduce(
+   (a,b)=>a.y<b.y?a:b
+  );
+
+  let previousX=highest.x;
+
+  // Gradually controlled platform distance
+  let difficulty=Math.min(score/1500,1);
+
+  let gap=55+Math.random()*8+difficulty*5;
+
+  let horizontalRange=45+difficulty*10;
+
+  let newX=previousX+
+   (Math.random()*2-1)*horizontalRange;
+
+  newX=Math.max(
+   5,
+   Math.min(280,newX)
+  );
+
+  platforms.push(
+   makePlatform(newX,highest.y-gap)
+  );
+ }
+}
+
+function update(){
+
+ if(!running)return;
+
+ // Movement
+ player.vx=0;
+
+ if(keys.left)player.vx=-4;
+ if(keys.right)player.vx=4;
+
+ player.x+=player.vx;
+
+ // Screen boundaries
+ player.x=Math.max(
+  0,
+  Math.min(336,player.x)
+ );
+
+ let oldY=player.y;
+
+ // Gravity
+ player.vy+=GRAVITY;
+ player.y+=player.vy;
+
+ // Platform collision
+ if(player.vy>0){
+
+  for(let p of platforms){
+
+   let platformY=p.y+camera;
+
+   let oldBottom=oldY+24;
+   let newBottom=player.y+24;
+
+   if(
+    oldBottom<=platformY &&
+    newBottom>=platformY &&
+    player.x+24>p.x &&
+    player.x<p.x+p.w
+   ){
+
+    player.vy=JUMP_POWER;
+   }
+  }
+ }
+
+ // Camera
+ if(player.y<220){
+
+  let shift=220-player.y;
+
+  player.y=220;
+  camera+=shift;
+
+  score=Math.max(
+   score,
+   Math.floor(camera)
+  );
+
+  scoreText.textContent=score;
+ }
+
+ // Remove old platforms
+ platforms=platforms.filter(
+  p=>p.y+camera<610
+ );
+
+ generatePlatforms();
+
+ // Game over
+ if(player.y>560){
+
+  running=false;
+  gameOver=true;
+
+  if(score>best){
+
+   best=score;
+
+   localStorage.setItem(
+    "jumpBest",
+    best
+   );
+
+   bestText.textContent=best;
+  }
+ }
+}
+
+function loop(){
+
+ update();
+ draw();
+
+ requestAnimationFrame(loop);
+}
+
+// Touch controls
+function control(button,direction){
+
+ button.addEventListener("pointerdown",e=>{
+
+  e.preventDefault();
+
+  keys[direction]=true;
+
+  button.setPointerCapture(e.pointerId);
+ });
+
+ button.addEventListener("pointerup",()=>{
+  keys[direction]=false;
+ });
+
+ button.addEventListener("pointercancel",()=>{
+  keys[direction]=false;
+ });
+
+ button.addEventListener("lostpointercapture",()=>{
+  keys[direction]=false;
+ });
+}
+
+control(
+ document.getElementById("left"),
+ "left"
+);
+
+control(
+ document.getElementById("right"),
+ "right"
+);
+
+// Keyboard controls
+document.addEventListener("keydown",e=>{
+
+ if(e.key==="ArrowLeft")keys.left=true;
+ if(e.key==="ArrowRight")keys.right=true;
+});
+
+document.addEventListener("keyup",e=>{
+
+ if(e.key==="ArrowLeft")keys.left=false;
+ if(e.key==="ArrowRight")keys.right=false;
+});
+
+// Start
+document.getElementById("start").onclick=()=>{
+
+ if(!running){
+  reset();
+ }
+};
+
+reset();
+loop();
+
+</script>
+</body>
+</html>
+
